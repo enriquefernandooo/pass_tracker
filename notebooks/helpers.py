@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 
 # create distance function for future feature for the baseline
 def distance(a,b): # takes two points as [...,...] and measures the distance
@@ -54,6 +55,38 @@ def find_target(start, pass_angle, teammates):
         i = np.argmin(differences)
 
         return teammates[i], differences[i]
+
+# create function for loading the finished data for models
+FEATURES = ["start_x", "start_y", "pressure", "target_distance", "target_forward", "target_pressure"]
+MAX_ANGLE_DIFF = 0.45
+
+def load_splits(path="../data/passes_wc2022.csv"):
+    """Load the passes, filter them and split them by match."""
+    df = pd.read_csv(path)
+
+    df_model = df[df["angle_diff"] <= MAX_ANGLE_DIFF].copy()
+
+    df_model["target_forward"] = np.cos(df_model["target_angle"]) # cos turns the angle into "how far forward": 1 = forward, 0 = sideways, -1 = backward
+
+    df_model = df_model.dropna(subset=FEATURES)
+
+    # get match_id's
+    match_ids = df["match_id"].unique().copy()
+
+    # randomize the match_ids
+    rng = np.random.default_rng(42)
+    rng.shuffle(match_ids)
+
+    train_ids = match_ids[:44]
+    val_ids = match_ids[44:54]
+    test_ids = match_ids[54:]
+
+    df_train = df_model[df_model["match_id"].isin(train_ids)]
+    df_val = df_model[df_model["match_id"].isin(val_ids)]
+    df_test = df_model[df_model["match_id"].isin(test_ids)]
+
+    return df_train, df_val, df_test
+
 
 
     
