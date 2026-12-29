@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+from torch import nn
 
 # create distance function for future feature for the baseline
 def distance(a,b): # takes two points as [...,...] and measures the distance
@@ -88,5 +89,47 @@ def load_splits(path="../data/passes_wc2022.csv"):
     return df_train, df_val, df_test
 
 
+# Copies from 05_cnn as it will be reused
+CELL = 2 # one zell on the field 
+ROWS = 40 # 80 long on the y-axis / 2 = 40
+COLS = 60 # 120 long on the x-axis / 2 = 60
 
-    
+def make_map(points):
+    """Turn a list of [x, y] positions into a grid of zeroes and ones."""
+    grid = np.zeros((ROWS, COLS), dtype=np.float32)
+    for x, y in points:
+        col = min(int(x / CELL), COLS - 1) # in which cell is the player -1 because of python [0,29]
+        row = min(int(y / CELL), ROWS - 1) # in which cell is the player y coordinate min(..., ROWS-1) just in case 
+        grid[row,col] += 1 # first y then x +1 if more players are in the same cell
+    return grid
+
+def make_image(teammates, opponents, ball, target):
+    """Stack four maps into one image with four channels."""
+    return np.stack([
+        make_map(teammates),
+        make_map(opponents),
+        make_map([ball]), # only one point so we make it as a list as it expects a list
+        make_map([target]), # same here
+    ])
+
+def build_cnn():
+    """Build the untrained CNN."""
+    return nn.Sequential(
+        nn.Conv2d(4, 16, kernel_size=3, padding=1), # 4 images go in, 16 (neurons) filter checks that are 3x3 and padding so the edges get also checke
+            nn.ReLU(),
+            nn.MaxPool2d(2), # every map splits it in 2x2's so we can look further in the next round dimensions (20,30)
+        
+            nn.Conv2d(16, 32, kernel_size=3, padding=1), # 16 from round1, 32 (neurons) filter trough again with 3X3 and padding for edges
+            nn.ReLU(),
+            nn.MaxPool2d(2), #dimensions (10,15)
+        
+            nn.Conv2d(32, 64, kernel_size=3, padding=1), # ...
+            nn.ReLU(),
+            nn.MaxPool2d(2), # ...
+        
+            # now 64 maps that have patterns
+            nn.Flatten(), # linear cant work with maps so need to flatten the data
+            nn.Linear(64 * 5 * 7, 64), # 64 maps with 5x7 dims => 64 neurons
+            nn.ReLU(),
+            nn.Linear(64, 1),
+    )
